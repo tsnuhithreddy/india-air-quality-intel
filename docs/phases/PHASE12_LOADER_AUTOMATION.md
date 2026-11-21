@@ -430,6 +430,7 @@ Comments shortened, leading tabs and a duplicate `USE` removed, a typo in a colu
 | `docs/EXECUTIVE_INSIGHTS_REPORT.md` | New |
 | `docs/phases/` | Phase documents 1 to 12 |
 | `PROJECT_STATE.md` | Kept locally in `files/`, not committed |
+| `dashboard/Air_Quality_Dashboard_2026_11_22.pdf `| PDF export of the dashboard |
 
 # Limitations
 
@@ -454,7 +455,6 @@ Comments shortened, leading tabs and a duplicate `USE` removed, a typo in a colu
 | Task refusals (`0x800710E0`) | Cause not established. Enable task history so the next refusal records a reason. |
 | OpenAQ sample | Reports irregularly, with readings arriving late. Cause not established. |
 | Signed-out test | Not run. Whether the tasks run while no user is signed in has not been verified. |
-| PDF export and `.pbix` commit | Pending. The report is 5.7 MB now. Check the size before committing. |
 | `create_schema.sql` rebuild check | Build the file into an empty database and compare columns with the live schema. Not yet run. |
 | `create_loader_user.template.sql` | Optional public template with a placeholder password. Not yet created. |
 | Windows Update active hours | Set, but not confirmed as saved |
