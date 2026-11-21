@@ -2,7 +2,7 @@
 
 **Project:** India Urban Air Quality Intelligence & Early-Warning System
 **Status:** Complete, with open items listed at the end
-**Period:** 2026-09-20 to 2026-10-26
+**Period:** 2026-09-20 to 2026-11-18
 
 ## Contents
 
@@ -153,17 +153,14 @@ Part B covers the remaining Phase 12 work: a fifth Power BI page for the early-w
 
 ### Data and relationships
 
-Two tables were imported into the existing model: `fact_early_warnings` (2,115 rows, Phase 11) and `fact_kaggle_anomaly_flags` (74,826 rows, Phase 9).
+`fact_early_warnings` (2,115 rows, Phase 11) was imported into the existing model. `fact_kaggle_anomaly_flags` (74,826 rows, Phase 9) was imported at first and removed later, because no visual or measure used it (see B2).
 
 | From | To | Cardinality | Filter direction |
 |---|---|---|---|
 | `fact_early_warnings[city_id]` | `dim_city[city_id]` | Many-to-one | Single |
 | `fact_early_warnings[target_date]` | `DateTable[Date]` | Many-to-one | Single |
-| `fact_kaggle_anomaly_flags[station_id]` | `dim_station[station_id]` | Many-to-one | Single |
 
 - `target_date` is the active date relationship, since the page describes when a warning applies and not when it was issued. `reading_date` is not related to `DateTable`. A second, inactive relationship can be added later with `USERELATIONSHIP` if issue-date views are needed.
-- `fact_kaggle_anomaly_flags[month]` is not related to `DateTable`. It is the pooled calendar-month key from the Phase 9 baseline (months 1 to 12 across all years), not a date.
-- No Page 5 visual uses `fact_kaggle_anomaly_flags`.
 
 ### Page contents
 
@@ -244,13 +241,28 @@ With the slicer cleared, the page shows 144 triggered, 34 new episodes and 110 c
 | Overview | `Cities Monitored` changed from `DISTINCTCOUNT` to `DISTINCTCOUNTNOBLANK` on `dim_station[city_id]`. It showed 12 because a NULL `city_id` (OpenAQ stations) was counted as a value, and now shows 11. |
 | Overview | Added a data-quality note: Ahmedabad's average comes from one station (Maninagar, GPCB, `GJ001`) with values above the 0-500 scale. The note is a text box and does not link to the Data Quality page. |
 | Live Snapshot | Removed the subtitle on the sub-index / wind chart. It said the two sources had no overlapping dates because of manual loading, which no longer held after Part A. |
-| Live Snapshot | Limited the same chart to a recent date window, since it gained a bar per day without bound. |
+| Live Snapshot | Limited the same chart to a recent date window, since it gained a bar per day without bound. The line uses linear interpolation. |
+| Live Snapshot | Severity donut recoloured on the AQI scale (Good dark green through Severe purple). It had Good in blue and Poor in green. |
+| Overview | The readings card reads "Readings (last 7 days)". `Hours Since Last Update` is coloured by age, green at or below the 3-hour stale limit. |
+| Overview | The Ahmedabad note now also covers the Avg Historical Daily AQI card: 185.85 with GJ001, 181.10 without it. GJ001 contributes 1,334 of 76,160 daily readings, with a mean of 452 and a maximum of 2,049. |
+| Overview | Removed the `Total Historical Records` measure. The card had already gone from the page. |
+| Alerts | The active-alerts table shows the top stations by maximum sub-index (one row per station) instead of every reading above the threshold, which ran to about 14,000 rows. The other visuals carry "(last 7 days)" in their titles and "Alert readings" on their axes. |
+| All | Navigation button labels now have spaces around the ampersand. The Page 5 banner punctuation was fixed. |
 
 `Hours Since Last Update` is unchanged. It is based on `Latest Data Timestamp = MAX(fact_cpcb_subindex[timestamp_local])`, so it measures data.gov.in only and does not reflect OpenAQ or Open-Meteo freshness. Per-source freshness measures have not been built.
 
-Several visuals on the Live Snapshot and Alerts pages (the severity donut, the active-alerts table, the alert matrix and the threshold histogram) count every row ever loaded and not only recent readings, so their totals grow with each load. Limiting them to recent days is listed under open items.
+### Dashboard size and the 7-day window
 
-The navigation button label `Early Warning&Model Governance` has no spaces around the ampersand and wraps onto two lines.
+By November the report file was about 22 MB, and each refresh reloaded all of `fact_cpcb_subindex`: 95,420 rows, growing by about 570 rows per hourly load. The severity donut, the alert table and the alert counts therefore described everything ever loaded, although their titles said "today" or "active".
+
+Changes:
+
+- `fact_cpcb_subindex` keeps only the latest 7 days of data, measured back from its newest row. Measuring from the newest row means the report does not go empty if the laptop is off for several days. A 30-day window was considered and rejected: at about 570 rows an hour it could hold more rows than the table did before.
+- `fact_kaggle_anomaly_flags` and `fact_weather_forecast` were removed from the report. No visual or measure used them. The data stays in MySQL.
+- Unique ID columns that no visual used were removed. The largest was `reading_id` in `fact_kaggle_historical` (1.14 million distinct values).
+- Live-page titles say "(last 7 days)".
+
+Result: the report file went from about 22 MB to 5.7 MB, and the live totals stay near 30,000 readings instead of growing. The OpenAQ table in the report is not windowed (about 6,600 rows, growing by roughly 600 to 700 a day on recent refreshes), so the file size should be checked monthly.
 
 ## B3. Pipeline incident, 2026-09-25 to 2026-10-26
 
@@ -315,6 +327,8 @@ The stale-input check flagged all three sources at the same time on several occa
 The 2026-10-17 interruption also hit the three tasks that were still running as `aqi_loader`, so the account switch cannot explain it. The task counts are from raw file times: Open-Meteo missed 18:06 and 20:06, OpenAQ missed 18:11, data.gov.in missed 17:52, 18:52 and 19:52, and clean-and-load missed 17:38 and 18:38.
 
 Task Scheduler history was disabled during these events, so the scheduler log held nothing for these windows.
+
+The laptop was also off for part of most days, not only on the days above. Between 8 and 15 November `fact_weather_observations` holds 88, 99, 121, 121, 121, 77, 99 and 110 rows per day. With 11 cities per snapshot, that is 7 to 11 of the 24 hourly snapshots a day. On 16 November the raw Open-Meteo files show no snapshot between 03:06 and 19:36. Daily averages on the dashboard are therefore built from part of each day, and the latest day is always partial.
 
 ### B3.4 OpenAQ sample irregular (source side, cause not established)
 
@@ -409,13 +423,13 @@ Comments shortened, leading tabs and a duplicate `USE` removed, a typo in a colu
 |---|---|
 | `src/loading/run_clean_and_load.py` | New (Part A) |
 | `scripts/run_clean_and_load.bat` | New (Part A) |
-| `dashboard/India Urban Air Quality Intelligence & Early-Warning System.pbix` | Page 5 added, fixes applied (Part B) |
+| `dashboard/India Urban Air Quality Intelligence & Early-Warning System.pbix` | Page 5 added, fixes applied, report slimmed to the latest 7 days of live data (Part B) |
 | `sql/create_schema.sql` | Synced with live schema |
 | `sql/analysis.sql` | Comments and queries tidied |
 | `docs/DATA_SOURCES_LOG.md` | Staleness and OpenAQ findings (Part A), pipeline incident (Part B) |
 | `docs/EXECUTIVE_INSIGHTS_REPORT.md` | New |
 | `docs/phases/` | Phase documents 1 to 12 |
-| `PROJECT_STATE.md` | To be updated at the end of the phase |
+| `PROJECT_STATE.md` | Kept locally in `files/`, not committed |
 
 # Limitations
 
@@ -429,7 +443,8 @@ Comments shortened, leading tabs and a duplicate `USE` removed, a typo in a colu
 - A rerun against an already-loaded raw file inserts nothing. This is safe because of the duplicate constraints, but the log distinguishes it from a source that has stopped updating only through the three-hour stale-input check.
 - `Hours Since Last Update` measures data.gov.in only.
 - Page 5 is a retrospective view of the 2020 test window. It is not connected to live data.
-- Several live-page visuals count all loaded rows and not only recent ones.
+- The live pages show only the latest 7 days of data.gov.in readings. The OpenAQ table in the report is not windowed.
+- The laptop captures only part of each day (7 to 11 of 24 hourly weather snapshots a day in early November), so daily averages are built from part of the day and the latest day is partial.
 - Task Scheduler history was disabled during the incident, so gaps in scheduled runs are not recorded by the scheduler.
 
 # Open items
@@ -439,11 +454,9 @@ Comments shortened, leading tabs and a duplicate `USE` removed, a typo in a colu
 | Task refusals (`0x800710E0`) | Cause not established. Enable task history so the next refusal records a reason. |
 | OpenAQ sample | Reports irregularly, with readings arriving late. Cause not established. |
 | Signed-out test | Not run. Whether the tasks run while no user is signed in has not been verified. |
-| Recent-days filters on live visuals | Not yet applied (Live Snapshot donut and map; Alerts page) |
-| Refresh, PDF export and `.pbix` commit | Pending the filters above and a final refresh |
+| PDF export and `.pbix` commit | Pending. The report is 5.7 MB now. Check the size before committing. |
 | `create_schema.sql` rebuild check | Build the file into an empty database and compare columns with the live schema. Not yet run. |
 | `create_loader_user.template.sql` | Optional public template with a placeholder password. Not yet created. |
 | Windows Update active hours | Set, but not confirmed as saved |
 | Per-source freshness measures | Not built |
-| Navigation button label | Add spaces around the ampersand |
-| `PROJECT_STATE.md` | Update at the end of the phase, including the schema file now holding both derived tables and the incident summary |
+| Repository clean-up | Items found in a read-through of the repo: the UTF-8 setting is missing from the launcher scripts, a hardcoded `.env` path in one script and the notebooks, a too-low size threshold in the health check, ingestion scripts exiting 0 on a failed fetch, doc links into the ignored folder, a trimmed `requirements.txt` and a setup section in the README. Not yet done. |
