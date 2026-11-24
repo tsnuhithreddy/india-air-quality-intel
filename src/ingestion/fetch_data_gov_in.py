@@ -5,6 +5,7 @@ and saves it as raw JSON. No cleaning/transformation happens here.
 import sys
 import os
 import json
+import time
 import requests
 from datetime import datetime
 
@@ -25,32 +26,90 @@ import config
 log = get_logger("fetch_data_gov_in")
 
 
-def fetch_snapshot():
+REQUEST_LIMIT = 2000        # records asked for per request
+MAX_PAGES = 10              # safety stop: never loop more than this many requests
+PAGE_PAUSE_SECONDS = 1      # be polite to the API between pages
+
+
+def _fetch_page(offset):
+    """Request one page of up to REQUEST_LIMIT records, starting at `offset`."""
     params = {
         "api-key": DATA_GOV_IN_API_KEY,
         "format": "json",
-        "limit": 2000,
+        "limit": REQUEST_LIMIT,
+        "offset": offset,
     }
+    response = requests.get(
+        config.PRIMARY_API_BASE_URL,
+        params=params,
+        headers=HEADERS,
+        timeout=config.REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    return response.json()
 
+
+def fetch_snapshot():
+    """
+    Fetch every record the API holds, paging with 'offset'.
+
+    The API caps one response at the requested limit and reports the full size
+    in 'total' (4,039 when this was checked, against 2,000 returned by a single
+    request). The pages are merged into one response with the same shape as
+    before, so the cleaner and loaders need no change.
+    """
     log.info("Requesting live snapshot from data.gov.in...")
 
-    try:
-        response = requests.get(
-            config.PRIMARY_API_BASE_URL,
-            params=params,
-            headers=HEADERS,
-            timeout=config.REQUEST_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-    except requests.exceptions.RequestException as e:
-        log.error(f"API request failed: {redact_secrets(str(e))}")
+    all_records = []
+    first_page = None
+    total = None
+
+    for page in range(MAX_PAGES):
+        offset = page * REQUEST_LIMIT
+        try:
+            data = _fetch_page(offset)
+        except (requests.exceptions.RequestException, ValueError) as e:
+            # ValueError: a 200 response that was not valid JSON
+            log.error(f"API request failed at offset {offset}: {redact_secrets(str(e))}")
+            break
+
+        records = data.get("records") if isinstance(data, dict) else None
+        if not records:
+            break
+
+        if first_page is None:
+            first_page = data
+            try:
+                total = int(data.get("total"))
+            except (TypeError, ValueError):
+                total = None
+        elif records[0] == all_records[0]:
+            # Same first record as page 1: the API ignored 'offset'. Stop here
+            # rather than save the same page several times over.
+            log.error(f"Page at offset {offset} repeated the first page; stopping.")
+            break
+
+        all_records.extend(records)
+        log.info(f"Page {page + 1}: {len(records)} records (running total {len(all_records)}).")
+
+        if total is None or len(all_records) >= total or len(records) < REQUEST_LIMIT:
+            break
+        time.sleep(PAGE_PAUSE_SECONDS)
+
+    if first_page is None:
+        log.error("No records received.")
         return None
 
-    data = response.json()
-    record_count = len(data.get("records", []))
-    log.info(f"Received {record_count} station records.")
+    if total is not None and len(all_records) < total:
+        log.warning(
+            f"Incomplete snapshot: API reports total={total} but only "
+            f"{len(all_records)} records were collected."
+        )
+    log.info(f"Received {len(all_records)} station records (API reports total={total}).")
 
-    return data
+    first_page["records"] = all_records
+    first_page["count"] = len(all_records)
+    return first_page
 
 
 def save_raw_snapshot(data):
