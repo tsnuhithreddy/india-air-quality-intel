@@ -135,3 +135,4 @@ if __name__ == "__main__":
         save_raw_snapshot(snapshot)
     else:
         log.error("No data saved due to failed API request.")
+        sys.exit(1)  # non-zero so Task Scheduler shows a real failure
