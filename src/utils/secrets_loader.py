@@ -10,12 +10,10 @@ load_dotenv()
 DATA_GOV_IN_API_KEY = os.getenv("DATA_GOV_IN_API_KEY")
 OPENAQ_API_KEY = os.getenv("OPENAQ_API_KEY")
 
-# MySQL Configuration
-MYSQL_HOST = os.getenv("MYSQL_HOST", "localhost")
-MYSQL_PORT = int(os.getenv("MYSQL_PORT", "3306"))
-MYSQL_USER = os.getenv("MYSQL_USER", "root")
+# Only the database password is needed here, so redact_secrets() can mask it in
+# logs. The connection settings (host, port, user, database) are read in
+# db_connector.py, which is the single place that opens database connections.
 MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD", "")
-MYSQL_DATABASE = os.getenv("MYSQL_DATABASE", "india_air_quality_db")
 
 if not DATA_GOV_IN_API_KEY:
     raise ValueError("DATA_GOV_IN_API_KEY not found. Check your .env file.")
