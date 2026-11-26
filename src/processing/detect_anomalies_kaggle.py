@@ -15,9 +15,11 @@ Output: writes results to data/processed/kaggle_anomalies/<date>/kaggle_anomaly_
 
 import os
 from datetime import datetime
+from pathlib import Path
 import pandas as pd
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 
 from src.utils.logger import get_logger
 
@@ -28,16 +30,29 @@ EXCLUDED_STATION_KEY = "GJ001"
 CHENNAI_NOTE = "mixed-use city, industrial station present"
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
 def get_engine():
-    load_dotenv(r"C:\Dev\india-air-quality-intel\.env", override=True)
+    # .env sits at the project root, wherever the project is checked out.
+    load_dotenv(PROJECT_ROOT / ".env", override=True)
     user = os.getenv("MYSQL_USER")
     password = os.getenv("MYSQL_PASSWORD")
-    host = os.getenv("MYSQL_HOST")
-    port = os.getenv("MYSQL_PORT")
-    database = os.getenv("MYSQL_DATABASE")
-    return create_engine(
-        f"mysql+mysqlconnector://{user}:{password}@{host}:{port}/{database}"
+    if not user or not password:
+        raise EnvironmentError(
+            "MYSQL_USER and/or MYSQL_PASSWORD not found in .env. "
+            "Add them before running this script."
+        )
+    # URL.create escapes special characters in the password (@, :, /).
+    url = URL.create(
+        "mysql+mysqlconnector",
+        username=user,
+        password=password,
+        host=os.getenv("MYSQL_HOST") or "127.0.0.1",
+        port=int(os.getenv("MYSQL_PORT") or 3306),
+        database=os.getenv("MYSQL_DATABASE") or "india_air_quality",
     )
+    return create_engine(url)
 
 
 def mad(series):
