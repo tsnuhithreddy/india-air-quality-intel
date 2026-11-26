@@ -12,6 +12,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Used only when the matching variable is missing or blank in .env.
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 3306
+DEFAULT_DATABASE = "india_air_quality"
+
 
 def get_connection():
     """
@@ -29,14 +34,21 @@ def get_connection():
             "Add them before running any database scripts."
         )
 
+    host = os.getenv("MYSQL_HOST") or DEFAULT_HOST
+    database = os.getenv("MYSQL_DATABASE") or DEFAULT_DATABASE
+    try:
+        port = int(os.getenv("MYSQL_PORT") or DEFAULT_PORT)
+    except ValueError:
+        raise EnvironmentError("MYSQL_PORT in .env must be a number, for example 3306.")
+
     try:
         connection = mysql.connector.connect(
-            host="127.0.0.1",
-            port=3306,
-            database="india_air_quality",
+            host=host,
+            port=port,
+            database=database,
             user=user,
             password=password,
         )
         return connection
     except Error as e:
-        raise ConnectionError(f"Failed to connect to MySQL: {e}")
+        raise ConnectionError(f"Failed to connect to MySQL ({host}:{port}/{database}): {e}")
