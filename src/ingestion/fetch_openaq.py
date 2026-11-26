@@ -120,8 +120,14 @@ if __name__ == "__main__":
 
     if locations is None:
         log.error("No location data — aborting before fetching readings.")
-    else:
-        save_raw_json(locations, "openaq_locations")
+        sys.exit(1)  # non-zero so Task Scheduler shows a real failure
 
-        latest_readings = fetch_latest_for_sample(locations)
-        save_raw_json({"readings": latest_readings}, "openaq_latest")
+    save_raw_json(locations, "openaq_locations")
+
+    latest_readings = fetch_latest_for_sample(locations)
+    if not latest_readings:
+        # Every per-station request failed. An empty file would look like a
+        # fresh snapshot to the stale-input check, so do not write one.
+        log.error("No station returned a response; not saving an empty readings file.")
+        sys.exit(1)
+    save_raw_json({"readings": latest_readings}, "openaq_latest")
