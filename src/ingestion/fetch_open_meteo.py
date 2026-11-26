@@ -60,7 +60,8 @@ def fetch_weather_snapshot():
             entry["city_name"] = city
         log.info(f"Received weather for {len(data)} cities.")
     else:
-        log.warning("Unexpected response shape (expected a list) — check raw file.")
+        log.error("Unexpected response shape (expected a list of cities); not saving it.")
+        return None
 
     return data
 
@@ -88,4 +89,5 @@ if __name__ == "__main__":
         save_raw_snapshot(snapshot)
     else:
         log.error("No data saved due to failed Open-Meteo API request.")
+        sys.exit(1)  # non-zero so Task Scheduler shows a real failure
         
