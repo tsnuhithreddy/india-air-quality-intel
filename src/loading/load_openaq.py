@@ -21,6 +21,24 @@ def str_to_bool(value):
     return str(value).strip().lower() == "true"
 
 
+def wall_clock(value):
+    """
+    Turn a timestamp such as '2026-09-21 21:00:00+05:30' into the plain
+    '2026-09-21 21:00:00' it shows on the clock, with no offset.
+
+    The CSVs carry offsets (+05:30 for local, +00:00 for UTC). MySQL 8.0.19+
+    converts a value with an offset into the connection's time zone, which
+    turned every UTC value into IST. Dropping the offset stores each column
+    exactly as written, whatever the server's time zone is.
+    """
+    ts = pd.to_datetime(value, errors="coerce")
+    if pd.isna(ts):
+        return None
+    if ts.tzinfo is not None:
+        ts = ts.tz_localize(None)
+    return ts.strftime("%Y-%m-%d %H:%M:%S")
+
+
 def load_file(csv_path):
     df = pd.read_csv(csv_path)
     logger.info(f"Read {len(df)} rows from {csv_path}")
@@ -87,8 +105,8 @@ def load_file(csv_path):
                     station_id,
                     sensor_id,
                     pollutant_id,
-                    row["timestamp_local"],
-                    row["timestamp_utc"],
+                    wall_clock(row["timestamp_local"]),
+                    wall_clock(row["timestamp_utc"]),
                     row["concentration_value"] if pd.notna(row["concentration_value"]) else None,
                     row["unit"],
                     str_to_bool(row["flag_negative"]),
