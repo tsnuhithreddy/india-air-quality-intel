@@ -49,18 +49,25 @@ def load_file(csv_path):
     skipped_duplicate = 0
     skipped_unknown_city = 0
     skipped_unknown_pollutant = 0
+    other_cities = set()        # cities in the feed that are not one of the 11 targets
+    warned_pollutants = set()   # unknown pollutant codes already reported once
 
     for _, row in df.iterrows():
         city_name = row["city"]
         if city_name not in city_lookup:
-            logger.warning(f"Unknown city '{city_name}' — skipping row")
+            # Expected for most of the national feed, since only 11 cities are
+            # targeted. Count it instead of logging one line per row (that was
+            # about 3,000 identical log lines per hourly run).
+            other_cities.add(city_name)
             skipped_unknown_city += 1
             continue
         city_id = city_lookup[city_name]
 
         pollutant_code = row["pollutant_id"]  # column is named pollutant_id but holds a code like 'CO'
         if pollutant_code not in pollutant_lookup:
-            logger.warning(f"Unknown pollutant '{pollutant_code}' — skipping row")
+            if pollutant_code not in warned_pollutants:
+                logger.warning(f"Unknown pollutant '{pollutant_code}' - skipping its rows")
+                warned_pollutants.add(pollutant_code)
             skipped_unknown_pollutant += 1
             continue
         pollutant_id = pollutant_lookup[pollutant_code]
@@ -117,7 +124,8 @@ def load_file(csv_path):
 
     logger.info(
         f"Done. inserted={inserted}, skipped_duplicate={skipped_duplicate}, "
-        f"skipped_unknown_city={skipped_unknown_city}, skipped_unknown_pollutant={skipped_unknown_pollutant}"
+        f"skipped_unknown_city={skipped_unknown_city}, skipped_unknown_pollutant={skipped_unknown_pollutant}, "
+        f"other_cities_in_feed={len(other_cities)}"
     )
 
 
