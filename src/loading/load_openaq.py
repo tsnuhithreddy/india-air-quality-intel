@@ -9,12 +9,19 @@ and there is no measurement to record.
 """
 
 import sys
+from datetime import datetime, timedelta, timezone
 import pandas as pd
 from mysql.connector import Error
 from src.utils.db_connector import get_connection
 from src.utils.logger import get_logger
 
 logger = get_logger("load_openaq")
+
+# OpenAQ's "latest" endpoint returns each sensor's last value ever reported, even
+# if the sensor stopped years ago (rows from 2016 to 2022 were found this way).
+# A reading older than this is not a current measurement, so it is not loaded.
+# 30 days leaves plenty of room for readings that arrive days late.
+MAX_READING_AGE_DAYS = 30
 
 
 def str_to_bool(value):
@@ -51,10 +58,13 @@ def load_file(csv_path):
 
     station_lookup = {}  # keyed by OpenAQ's own numeric station_id
 
+    stale_cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=MAX_READING_AGE_DAYS)
+    skipped_stale = 0
     inserted = 0
     skipped_duplicate = 0
     skipped_idle_station = 0
     skipped_unknown_pollutant = 0
+    warned_pollutants = set()   # unknown pollutant codes already reported once
 
     for _, row in df.iterrows():
         station_key = str(row["station_id"])  # OpenAQ's own numeric ID, as text for consistency
@@ -85,9 +95,19 @@ def load_file(csv_path):
             skipped_idle_station += 1
             continue
 
+        # Stale reading: a sensor's last-ever value from long ago, not a current measurement.
+        reading_utc = pd.to_datetime(wall_clock(row["timestamp_utc"]), errors="coerce")
+        if pd.notna(reading_utc) and reading_utc < stale_cutoff:
+            skipped_stale += 1
+            continue
+
         pollutant_code = row["pollutant_id"]
         if pollutant_code not in pollutant_lookup:
-            logger.warning(f"Unknown pollutant '{pollutant_code}' — skipping row")
+            # Weather sensors report through the pollutant field on every run;
+            # report each code once instead of once per row.
+            if pollutant_code not in warned_pollutants:
+                logger.warning(f"Unknown pollutant '{pollutant_code}' - skipping its rows")
+                warned_pollutants.add(pollutant_code)
             skipped_unknown_pollutant += 1
             continue
         pollutant_id = pollutant_lookup[pollutant_code]
@@ -129,7 +149,8 @@ def load_file(csv_path):
 
     logger.info(
         f"Done. inserted={inserted}, skipped_duplicate={skipped_duplicate}, "
-        f"skipped_idle_station={skipped_idle_station}, skipped_unknown_pollutant={skipped_unknown_pollutant}"
+        f"skipped_idle_station={skipped_idle_station}, skipped_unknown_pollutant={skipped_unknown_pollutant}, "
+        f"skipped_stale={skipped_stale}"
     )
 
 
