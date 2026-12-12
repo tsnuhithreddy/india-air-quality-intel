@@ -1,4 +1,4 @@
-# Urban Air Quality Intelligence & Early Warning System
+# India Urban Air Quality Intelligence & Early-Warning System
 
 An end-to-end data engineering and analytics project for collecting, cleaning, storing, analyzing, and forecasting urban air-quality data across major Indian cities.
 
@@ -29,11 +29,11 @@ The primary source is the CPCB real-time air-quality API available through data.
 
 ### OpenAQ
 
-OpenAQ v3 is used as a secondary source for air-quality observations and cross-validation, also polled hourly. Its historical coverage for Indian locations has a known multi-year gap, so it's treated as a supporting/backup source rather than a historical ground truth.
+OpenAQ v3 is a supporting source, also polled hourly. It reports real concentrations (mostly µg/m³) for a fixed sample of 20 stations. Those numbers can't be compared with data.gov.in's sub-index scores, so the two are stored in separate tables and never merged. OpenAQ's coverage of Indian stations has a known multi-year gap, so it isn't used as historical ground truth.
 
 ### Open-Meteo
 
-Open-Meteo provides supporting meteorological information, pulled hourly for live/forecast data and separately via its Archive API for historical analysis. Confirmed to have a real, direct relationship with AQI (wind speed) alongside a partly confounded one (temperature — its strong full-year correlation is substantially seasonal).
+Open-Meteo provides weather for the 11 cities (current conditions and an hourly forecast), pulled every hour, plus historical daily weather from its Archive API for the Delhi analysis. In Delhi, windier days go with lower AQI, and the link holds inside a single season (correlation about -0.21 over the full year, -0.28 in winter). Temperature looks strongly related over the full year, but that is mostly the calendar: the sign flips inside winter. These are correlations from one city, not proof of cause.
 
 ### Kaggle Historical Dataset
 
@@ -65,10 +65,10 @@ Downstream analysis layers each work from a validated subset of these 11, for do
 
 ## Technology Stack
 
-- **Language:** Python
-- **Database:** MySQL
-- **Data & Analysis:** Pandas, NumPy, scikit-learn, statsmodels
-- **Visualization:** Matplotlib, Seaborn
+- **Language:** Python 3.13
+- **Database:** MySQL 8.0
+- **Data & Analysis:** Pandas, NumPy, SQLAlchemy, scikit-learn, statsmodels
+- **Visualization:** Matplotlib
 - **BI:** Power BI
 - **APIs:** data.gov.in/CPCB, OpenAQ, Open-Meteo
 - **Automation:** Windows Task Scheduler
@@ -95,8 +95,11 @@ india-air-quality-intel/
 │   ├── monitoring/      # Pipeline health checks
 │   ├── processing/      # Data cleaning, anomaly detection, and transformation
 │   └── utils/           # Shared utilities (secrets, logging, DB connection)
+├── .env.example         # Template for API keys and database settings
 ├── .gitignore
-├── requirements.txt
+├── LICENSE
+├── requirements.txt           # Packages the pipeline needs
+├── requirements-notebooks.txt # Extra packages for the notebooks
 └── README.md
 ```
 
@@ -110,7 +113,7 @@ india-air-quality-intel/
 - **Source separation:** observations from different providers retain their source-specific meaning — sub-index scores and physical concentrations are never merged into one column.
 - **Relational storage:** MySQL provides structured dimensions, facts, keys, and constraints for downstream analysis, with a real least-privilege database user for all loaders.
 - **Flag, don't drop:** bad or missing values get boolean flag columns rather than being deleted, preserving the ability to make an informed decision downstream.
-- **Validation before analysis:** every real finding in this project — a date-range correction, a data-quality gap, a model result — was checked against real evidence before being trusted, not assumed from documentation or a clean-looking output.
+- **Check results against the data:** row counts, flag rates and model results were compared with the database or a direct query wherever possible. Several early findings turned out to be wrong (the Kaggle date range, the 2017 Delhi spike) and were corrected in the phase notes, not quietly fixed.
 - **Robust statistics over classical decomposition for anomaly detection:** median/MAD per city per calendar month, chosen specifically to avoid distortion from a single already-known bad station and to handle real data gaps without added complexity.
 - **Baselines before models:** a naive "tomorrow = today" forecast was proven surprisingly strong before any regression model was built, setting a real, honest bar to beat rather than reporting model accuracy in isolation.
 - **Explicit reliability labeling in the early-warning layer:** forecast trust level is reported per city, based on real backtested recall — not presented as uniformly confident across cities with very different amounts of supporting evidence.
@@ -129,7 +132,7 @@ india-air-quality-intel/
 - [x] Build and load a seasonal-baseline anomaly detector
 - [x] Build and evaluate short-term (1-day/3-day) AQI forecasting
 - [x] Build and load an early-warning system on top of validated forecasts
-- [ ] Automate the still-manual database loaders via Task Scheduler
+- [x] Automate cleaning and loading into MySQL via Task Scheduler
 - [ ] Extend anomaly/warning scoring to live hourly sources
 - [ ] Add a real notification mechanism (the warning table is currently a queryable backtest record, not a live-firing system)
 - [ ] Publish the Power BI dashboard to the web
