@@ -103,6 +103,80 @@ india-air-quality-intel/
 └── README.md
 ```
 
+
+## Setup and Run
+
+This is how to get the live pipeline running on a fresh machine. It was built and run on Windows with Python 3.13 and MySQL 8.0, and the scheduler launchers are Windows `.bat` files. You need Python 3.13, MySQL 8.0, and free API keys for data.gov.in and OpenAQ (Open-Meteo needs no key). Power BI Desktop is only needed to open the dashboard.
+
+### 1. Get the code and install the packages
+
+```powershell
+git clone https://github.com/tsnuhithreddy/india-air-quality-intel.git
+cd india-air-quality-intel
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+The notebooks need a few more packages: `python -m pip install -r requirements-notebooks.txt`.
+
+On the machine this was built on, `python -m venv venv` failed at the pip step. If that happens to you, create the environment without pip and add pip with the official script:
+
+```powershell
+python -m venv venv --without-pip
+Invoke-WebRequest https://bootstrap.pypa.io/get-pip.py -OutFile get-pip.py
+.\venv\Scripts\python.exe get-pip.py
+```
+
+### 2. Add your keys and database settings
+
+Copy `.env.example` to `.env` and fill it in. Keep one line per variable: if a name appears twice, the last one wins without any warning, which has caused trouble in this project before. Use the restricted `aqi_loader` user from step 3, not `root`. `.env` is git-ignored.
+
+### 3. Create the database and the loader user
+
+Run both files as the MySQL root user, for example by opening them in MySQL Workbench:
+
+1. `sql/create_schema.sql` builds the empty database, 3 dimension tables and 8 fact tables. It is meant for an empty database and is not safe to re-run.
+2. `sql/create_loader_user.template.sql` creates the restricted user. Copy it to `sql/create_loader_user.sql` (git-ignored), replace the placeholder password, run it, and put the same password in `.env`. The user can read, insert and update rows but cannot drop or delete anything.
+
+Then check the connection from the project folder:
+
+```powershell
+python -c "from src.utils.db_connector import get_connection; c=get_connection(); cur=c.cursor(); cur.execute('SELECT DATABASE(), CURRENT_USER()'); print(cur.fetchone()); c.close()"
+```
+
+It should print `('india_air_quality', 'aqi_loader@localhost')`.
+
+### 4. Run the pipeline once by hand
+
+```powershell
+python src\ingestion\fetch_data_gov_in.py
+python src\ingestion\fetch_openaq.py
+python src\ingestion\fetch_open_meteo.py
+python -m src.loading.run_clean_and_load
+python src\monitoring\check_pipeline_health.py
+```
+
+Each fetch saves a raw JSON file under `data/raw/`. OpenAQ takes under a minute because it asks for its stations one at a time. If a fetch fails, the script exits with code 1 and saves nothing. The loader cleans the newest raw file of each source and loads it, and ends with `run finished OK`. Running it again on the same files inserts nothing new. The health check exits with code 1 if a source is missing, older than 3 hours, or holds a damaged or empty file.
+
+### 5. Schedule it
+
+Four hourly Windows Task Scheduler tasks run the launchers in `scripts/`: Open-Meteo at xx:06, OpenAQ at xx:10, clean-and-load at xx:38 and data.gov.in at xx:52. Create each with **Create Task** (not Basic Task), untick "Start the task only if the computer is on AC power", and choose "Run whether user is logged on or not". The launchers have the path `C:\Dev\india-air-quality-intel` written into them, so edit the `.bat` files if you cloned the project somewhere else. Phases 3 and 12 in `docs/phases/` explain these settings and the problems they caused. The tasks only run while the computer is on, and hours missed while it is off are not recovered.
+
+### 6. Historical data and analysis (optional)
+
+The Kaggle dataset "Air Quality Data in India" is downloaded by hand into `data/external/kaggle_air_quality_india/`. The commands are:
+
+```powershell
+python -m src.processing.clean_kaggle
+python -m src.loading.load_kaggle data\processed\kaggle\kaggle_daily_aqi.csv
+python -m src.loading.load_kaggle data\processed\kaggle\kaggle_historical_readings.csv
+python -m src.processing.detect_anomalies_kaggle
+python -m src.loading.load_kaggle_anomalies <path to the CSV that detect_anomalies_kaggle prints>
+```
+
+The readings file takes about 20 minutes to load. Forecasting and the early-warning table (Phases 10 and 11) are built in the notebooks, in order, and the early-warning results are loaded with `src/loading/load_early_warnings.py`. Phases 6, 9, 10 and 11 in `docs/phases/` have the details. These history steps are documented from earlier phases and were not re-run for this README.
+
 ## Dashboard
 
 `dashboard/` holds the Power BI report (`.pbix`) and a PDF export. Open the `.pbix` in Power BI Desktop (free) to use the slicers and pages. The data inside is a snapshot from the last refresh. Refresh will fail unless you have this project's MySQL database, because the report reads from `localhost:3306`. The map page needs an internet connection.
