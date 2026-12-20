@@ -6,7 +6,7 @@ An end-to-end data engineering and analytics project for collecting, cleaning, s
 
 **Core pipeline, analytics, and early-warning layers complete** 
 
-Ingestion, cleaning and MySQL storage are built for all four data sources, and automated for the three live ones. Exploratory analysis, anomaly detection, short-term forecasting, and a rule-based early-warning system have all been built, verified against real data, and are documented below. Live-source scoring, a notification layer, and web-published dashboarding remain open extensions (see Roadmap).
+Ingestion, cleaning and MySQL storage are built for all four data sources, and automated for the three live ones. Exploratory analysis, anomaly detection, short-term forecasting, and a rule-based early-warning system have all been built, verified against real data, and are documented below. The forecasts and warnings are backtests on January to July 2020 data, not predictions scored on live data (see Limitations). Live-source scoring, a notification layer, and web-published dashboarding remain open extensions (see Roadmap).
 
 ## Objective
 
@@ -191,6 +191,30 @@ The readings file takes about 20 minutes to load. Forecasting and the early-warn
 - **Robust statistics over classical decomposition for anomaly detection:** median/MAD per city per calendar month, chosen specifically to avoid distortion from a single already-known bad station and to handle real data gaps without added complexity.
 - **Baselines before models:** a naive "tomorrow = today" forecast was proven surprisingly strong before any regression model was built, setting a real, honest bar to beat rather than reporting model accuracy in isolation.
 - **Explicit reliability labeling in the early-warning layer:** forecast trust level is reported per city, based on real backtested recall — not presented as uniformly confident across cities with very different amounts of supporting evidence.
+
+
+## Limitations and Known Gaps
+
+What the results can and cannot tell you:
+
+- **The forecasts and warnings are backtests.** They are scored on 183 days (January to July 2020) that the models never saw in training, and nothing is scored on live data yet. "Tomorrow equals today" is a hard baseline to beat: the per-city Ridge models beat it by a small margin in three cities, tied in one and lost in three. The choice of model per city was made on that same test window, so treat it as a starting point, not a settled result.
+- **The early-warning labels rest on few events.** Only Patna is labelled reliable (84% of severe days caught one day ahead, 97% three days ahead), and that comes from a handful of separate onsets: 6 at one day and 2 at three days. Delhi and Lucknow miss most severe days three days ahead, so their warnings are labelled low confidence. Bengaluru, Chennai, Hyderabad and Mumbai had no severe days in the test window at all, so their warnings are untested, which is not the same as reliable.
+- **The history has holes.** The Kaggle data ends on 1 July 2020, so 2020 is a partial year that leaves out the worst months. Mumbai has no usable data before 2018, Kolkata starts in April 2018, Jaipur in June 2017, and Pune has no history. Lucknow is missing 15 February to 12 June 2018. The monsoon months of 2017 are missing for Delhi, Patna, Hyderabad and Mumbai, which is what made 2017 look like a pollution spike in Delhi. Ahmedabad's only station has AQI values up to 2,049 on a 0 to 500 scale, so it is left out of the anomaly and forecasting work.
+- **Weather is thin.** The weather analysis covers Delhi only, and weather is not an input to the forecasts, even though wind speed turned out to matter.
+
+What to know about the live data:
+
+- **Early snapshots are incomplete.** The data.gov.in API returns its records in pages, and until 25 November 2026 the code only fetched the first page (2,000 of about 4,000 records). Snapshots from before that date cover roughly half the feed's stations, and they were not backfilled, so older row and station counts in `docs/` describe the truncated data.
+- **The government API was down for about 17 days** (25 September to 12 October 2026). There are no data.gov.in rows for 26 September to 11 October, and the API has no history to fill the gap from.
+- **Polling runs on a laptop.** Task Scheduler only runs while the computer is on, and an hour missed is lost, not recovered. In early November the laptop captured 7 to 11 of the 24 hourly weather snapshots on a typical day, so daily averages on the live dashboard pages come from part of each day and the latest day is always partial. Each run also processes only the newest raw file per source.
+- **OpenAQ is a sample, not full coverage.** It covers 20 stations that are not matched to any city, and it reports irregularly. Its "latest" endpoint can return a sensor's last value from years ago, so the loader skips readings older than 30 days.
+- **Nobody is notified when something fails.** Fetch scripts now exit with an error and `check_pipeline_health.py` reports stale or damaged files, but you have to run it or look at Task Scheduler yourself.
+
+About the dashboard and the code:
+
+- **The dashboard is not published online.** The institution's Power BI tenant blocks "Publish to web", so it is shared as a `.pbix` and a PDF. Both are snapshots, and the date is in the PDF's file name. The live pages show only the latest 7 days of data.gov.in readings, and "Hours Since Last Update" tracks data.gov.in only. Page 5 shows the 2020 test window, not live results.
+- **Forecasting and warning generation live in notebooks,** not scripts, so there is no scheduling or live scoring for them.
+- **There are no automated tests,** and the launcher scripts and notebooks still have the path `C:\Dev\india-air-quality-intel` written into them.
 
 ## Development Roadmap
 
