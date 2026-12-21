@@ -388,7 +388,7 @@ continue monitoring via run_clean_and_load.py's freshness checks.
 
 # Incident: live pipeline stale, Sept 25 to Oct 26, 2026
 
-Written 2026-10-09 and updated 2026-10-26. Several separate problems
+Written 2026-10-09 and updated 2026-11-18. Several separate problems
 overlapped and looked like one. Phase 12 (docs/phases/PHASE12_LOADER_AUTOMATION.md)
 has the summary.
 
@@ -398,6 +398,9 @@ climbing (24 -> 29 -> 154 -> 279 over about two weeks). It only tracks
 data.gov.in. `Latest Data Timestamp` is `MAX(fact_cpcb_subindex[timestamp_local])`,
 so it says nothing about OpenAQ or Open-Meteo. I'm leaving it that way on
 purpose, but anyone reading the dashboard should know it's data.gov.in-only.
+Since November the report also loads only the latest 7 days of data.gov.in
+readings (measured from the newest row), so its totals describe a week and
+not everything in MySQL.
 
 ## Problem 1: Task Scheduler wouldn't run unattended (fixed)
 - All three ingestion tasks were set to "Run only when user is logged on".
@@ -480,6 +483,12 @@ the stale-raw check is for.
   that were still running as aqi_loader, so the account switch can't explain it.
 - Task history was disabled during all of these, so the Task Scheduler log
   had nothing. Enable it (Actions pane -> Enable All Tasks History).
+- Partial days: even without a full shutdown the laptop is not on all day.
+  Between 8 and 15 Nov `fact_weather_observations` has 88, 99, 121, 121,
+  121, 77, 99 and 110 rows per day. With 11 cities per snapshot that is 7 to
+  11 of the 24 hourly snapshots a day. On 16 Nov the raw Open-Meteo files show
+  no snapshot between 03:06 and 19:36. Daily averages on the dashboard
+  therefore come from part of each day, and the latest day is always partial.
 
 ## Problem 4: OpenAQ reporting irregularly (source side, cause not established)
 - `fact_openaq_concentration`: 359 rows, max timestamp 2026-10-02 14:00 on
@@ -501,6 +510,11 @@ the stale-raw check is for.
 - `skipped_unknown_pollutant=20` on every OpenAQ run is the weather sensors
   (temperature, humidity, wind) that OpenAQ reports through the pollutant
   field. They are excluded on purpose (Phase 5).
+- Update 2026-11-18: the sample is reporting steadily again. The dashboard's
+  OpenAQ donut showed 5,224 valid and 9 suspicious readings around 16 Nov and
+  6,553 valid and 33 suspicious around 18 Nov, against 487 rows on 13 Oct.
+  I haven't looked up when it resumed, and I still don't know why readings
+  were late in October.
 
 ## Problem 5: some task attempts refused with 0x800710E0 (cause not established)
 - clean-and-load: 13 Oct 20:06 and 14 Oct 10:13, both off its xx:38 schedule.
@@ -543,6 +557,8 @@ the stale-raw check is for.
   (26 Oct), and clean-and-load finished OK at 14:38 after the Windows
   `aqi_loader` account was deleted. I did not test the signed-out case.
 - The API key still shows as `***REDACTED***` in the logs.
+- Mid-November: the dashboard refresh on 17 to 18 Nov showed readings up to
+  2026-11-17 and a freshness card of 3 hours, so data.gov.in is flowing.
 
 ## Mistakes I made while debugging
 - I misread the first set of unlabelled query results and thought the
@@ -556,7 +572,7 @@ the stale-raw check is for.
 
 ## Still open
 - Cause of the 0x800710E0 refusals, and of the 17 Oct missed runs.
-- Why OpenAQ readings arrive irregularly and late.
+- Why OpenAQ readings were late in October (the sample looks regular now).
 - Overnight and evening gaps whenever the laptop is shut down. Options:
   accept and document, or move polling to an always-on machine.
 - Turn on Task Scheduler history.
