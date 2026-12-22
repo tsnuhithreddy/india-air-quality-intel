@@ -430,7 +430,7 @@ Comments shortened, leading tabs and a duplicate `USE` removed, a typo in a colu
 | `docs/EXECUTIVE_INSIGHTS_REPORT.md` | New |
 | `docs/phases/` | Phase documents 1 to 12 |
 | `PROJECT_STATE.md` | Kept locally in `files/`, not committed |
-| `dashboard/Air_Quality_Dashboard_2026_11_22.pdf `| PDF export of the dashboard |
+| `dashboard/Air_Quality_Dashboard_2026_11_21.pdf` | PDF export of the dashboard, 21 November 2026 |
 
 # Limitations
 
