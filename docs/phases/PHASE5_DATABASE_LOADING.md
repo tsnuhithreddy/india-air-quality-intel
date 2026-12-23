@@ -211,7 +211,7 @@ Running `load_all` also showed that a single date folder can contain more than o
 
 ## 8. SQL analysis queries
 
-`sql/analysis_queries.sql` contains seven analytical queries against the tables above, so the database can be queried directly rather than only checked with one-off counts. Each query has a comment stating the question it answers.
+`sql/analysis.sql` contains seven analytical queries against the tables above (two operational queries were added later, in Phase 12), so the database can be queried directly rather than only checked with one-off counts. Each query has a comment stating the question it answers.
 
 | # | Question | Technique |
 |---|---|---|
@@ -253,7 +253,7 @@ Notes on the queries:
 sql/create_schema.sql                  schema (DDL)
 sql/create_loader_user.template.sql    sanitized user-creation template (committed)
 sql/create_loader_user.sql             real user-creation script (git-ignored, contains password)
-sql/analysis_queries.sql               7 analytical queries
+sql/analysis.sql                       7 analytical queries (9 since Phase 12)
 src/utils/db_connector.py              shared MySQL connection helper
 src/loading/load_data_gov_in.py
 src/loading/load_openaq.py
