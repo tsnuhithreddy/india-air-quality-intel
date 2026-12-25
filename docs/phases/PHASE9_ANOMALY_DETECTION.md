@@ -207,7 +207,7 @@ The second load confirms the unique constraint prevents duplicates.
 | `src/processing/detect_anomalies_kaggle.py` | New. Baseline, scoring, flagging, CSV output. |
 | `src/loading/load_kaggle_anomalies.py` | New. Loads the CSV into MySQL. |
 | MySQL: `fact_kaggle_anomaly_flags` | New table, 74,826 rows. |
-| `files/PHASE9_ANOMALY_DETECTION.md` | This document. |
+| `docs/phases/PHASE9_ANOMALY_DETECTION.md` | This document. |
 | `PROJECT_STATE.md` | Updated for Phase 9. |
 
 ## Next phase
