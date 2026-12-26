@@ -18,7 +18,7 @@ Automating the cleaning and loading scripts was considered as the alternative di
 |---|---|
 | `dashboard/India Urban Air Quality Intelligence & Early-Warning System.pbix` | 4-page Power BI report |
 | Theme (embedded in the .pbix) | Custom report theme (palette, typography, visual styling). The standalone JSON file is not in the repo. |
-| `files/PHASE7_POWERBI_DASHBOARD.md` | This document |
+| `docs/phases/PHASE7_POWERBI_DASHBOARD.md` | This document |
 
 ## 3. Data Model
 
